@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>逻辑回归互动案例 · 学生考试通过预测</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+    background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+    margin: 0; padding: 20px; color: #333;
+  }
+  .container {
+    max-width: 1100px; margin: 0 auto;
+    background: #fff; border-radius: 12px;
+    box-shadow: 0 8px 30px rgba(0,0,0,0.1);
+    padding: 30px;
+  }
+  h1 { color: #2c3e50; text-align: center; margin-top: 0; }
+  .subtitle { text-align: center; color: #7f8c8d; margin-bottom: 30px; }
+  .intro {
+    background: #ecf0f1; padding: 16px 20px;
+    border-left: 4px solid #3498db; border-radius: 4px;
+    margin-bottom: 24px; line-height: 1.7;
+  }
+  .layout { display: flex; gap: 24px; flex-wrap: wrap; }
+  .left { flex: 1; min-width: 380px; }
+  .right { flex: 1; min-width: 380px; }
+  canvas { background: #fafafa; border-radius: 8px; display: block; width: 100%; }
+  .controls {
+    background: #f8f9fa; padding: 16px; border-radius: 8px;
+    margin-top: 16px;
+  }
+  .control-row { margin: 10px 0; display: flex; align-items: center; gap: 10px; }
+  .control-row label { width: 80px; font-weight: bold; color: #34495e; }
+  .control-row input[type=range] { flex: 1; }
+  .control-row .value { width: 60px; text-align: right; font-family: monospace; color: #2980b9; }
+  .buttons { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
+  button {
+    padding: 10px 18px; border: none; border-radius: 6px;
+    background: #3498db; color: #fff; cursor: pointer;
+    font-size: 14px; transition: background 0.2s;
+  }
+  button:hover { background: #2980b9; }
+  button.secondary { background: #95a5a6; }
+  button.secondary:hover { background: #7f8c8d; }
+  button.danger { background: #e74c3c; }
+  button.danger:hover { background: #c0392b; }
+  .info-panel {
+    background: #fff8e1; padding: 14px; border-radius: 8px;
+    border-left: 4px solid #f39c12; margin-top: 16px;
+    font-family: monospace; line-height: 1.8;
+  }
+  .formula {
+    background: #2c3e50; color: #ecf0f1;
+    padding: 12px; border-radius: 6px;
+    font-family: 'Courier New', monospace; text-align: center;
+    margin: 12px 0;
+  }
+  .tab-pred {
+    background: #e8f5e9; padding: 14px; border-radius: 8px;
+    border-left: 4px solid #27ae60; margin-top: 16px;
+  }
+  .tab-pred input { width: 80px; padding: 4px; margin: 0 6px; }
+  .legend { display: flex; gap: 16px; justify-content: center; margin-top: 10px; font-size: 13px; }
+  .legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+  .footer { text-align: center; color: #95a5a6; margin-top: 30px; font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>🎓 逻辑回归互动案例</h1>
+  <div class="subtitle">学生考试通过预测 — 拖动滑块、训练模型、亲手体验机器学习</div>
+
+  <div class="intro">
+    <b>背景故事：</b>小明想知道一个学生能否通过期末考试，他收集了两组特征——
+    <b>每周学习时长（小时）</b> 和 <b>每晚睡眠时长（小时）</b>，并记录了学生是否通过（1=通过，0=未通过）。
+    我们用 <b>逻辑回归</b> 模型来解决这个二分类问题。<br>
+    <b>玩法：</b>① 手动调整下方权重 w₁、w₂ 和偏置 b，观察决策边界变化；
+    ② 也可以点击「自动训练」让模型用梯度下降自己学习；
+    ③ 在右下角输入学习/睡眠时长，预测一个新学生能否通过。
+  </div>
+
+  <div class="formula">
+    P(通过) = σ(w₁·学习 + w₂·睡眠 + b) ，其中 σ(z) = 1 / (1 + e<sup>-z</sup>)
+  </div>
+
+  <div class="layout">
+    <div class="left">
+      <canvas id="plotCanvas" width="500" height="500"></canvas>
+      <div class="legend">
+        <span><span class="dot" style="background:#27ae60"></span>通过 (y=1)</span>
+        <span><span class="dot" style="background:#e74c3c"></span>未通过 (y=0)</span>
+        <span><span class="dot" style="background:#3498db; border-radius:0; height:3px; width:18px"></span>决策边界</span>
+      </div>
+    </div>
+
+    <div class="right">
+      <div class="controls">
+        <h3 style="margin-top:0">🎛️ 模型参数</h3>
+        <div class="control-row">
+          <label>w₁ (学习)</label>
+          <input type="range" id="w1" min="-3" max="3" step="0.01" value="0.5">
+          <span class="value" id="w1v">0.50</span>
+        </div>
+        <div class="control-row">
+          <label>w₂ (睡眠)</label>
+          <input type="range" id="w2" min="-3" max="3" step="0.01" value="0.3">
+          <span class="value" id="w2v">0.30</span>
+        </div>
+        <div class="control-row">
+          <label>b (偏置)</label>
+          <input type="range" id="b" min="-10" max="10" step="0.01" value="-5">
+          <span class="value" id="bv">-5.00</span>
+        </div>
+
+        <div class="buttons">
+          <button id="trainBtn">▶ 自动训练</button>
+          <button id="stopBtn" class="secondary">⏸ 停止</button>
+          <button id="resetBtn" class="danger">↺ 重置参数</button>
+          <button id="newDataBtn" class="secondary">🎲 重新生成数据</button>
+        </div>
+      </div>
+
+      <div class="info-panel" id="infoPanel">
+        损失 Loss: -<br>
+        准确率 Accuracy: -<br>
+        迭代次数: 0
+      </div>
+
+      <div class="tab-pred">
+        <h3 style="margin-top:0">🔮 预测新学生</h3>
+        学习时长 <input type="number" id="predX" value="5" step="0.5"> 小时，
+        睡眠时长 <input type="number" id="predY" value="7" step="0.5"> 小时
+        <button id="predBtn" style="margin-top:8px">预测一下</button>
+        <div id="predResult" style="margin-top:10px; font-weight:bold; color:#2c3e50"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">
+    案例制作：AIGC 学习作业 · 逻辑回归交互式演示
+  </div>
+</div>
+
+<script>
+// =========== 数据生成 ===========
+let data = [];
+function generateData() {
+  data = [];
+  const n = 40;
+  for (let i = 0; i < n; i++) {
+    // 通过的学生：学习时长偏多 + 睡眠正常
+    const study = 2 + Math.random() * 8;       // 2~10 小时
+    const sleep = 4 + Math.random() * 6;       // 4~10 小时
+    const score = 0.8 * study + 0.6 * sleep - 8 + (Math.random() - 0.5) * 2;
+    const y = score > 0 ? 1 : 0;
+    data.push({ x1: study, x2: sleep, y });
+  }
+}
+generateData();
+
+// =========== 模型参数 ===========
+let w1 = 0.5, w2 = 0.3, b = -5;
+let training = false;
+let iterations = 0;
+
+const w1Slider = document.getElementById('w1');
+const w2Slider = document.getElementById('w2');
+const bSlider = document.getElementById('b');
+
+function syncSliders() {
+  w1Slider.value = w1;
+  w2Slider.value = w2;
+  bSlider.value = b;
+  document.getElementById('w1v').textContent = w1.toFixed(2);
+  document.getElementById('w2v').textContent = w2.toFixed(2);
+  document.getElementById('bv').textContent = b.toFixed(2);
+}
+
+[w1Slider, w2Slider, bSlider].forEach(s => {
+  s.addEventListener('input', () => {
+    w1 = parseFloat(w1Slider.value);
+    w2 = parseFloat(w2Slider.value);
+    b = parseFloat(bSlider.value);
+    syncSliders();
+    draw();
+  });
+});
+
+// =========== Sigmoid 与损失 ===========
+function sigmoid(z) { return 1 / (1 + Math.exp(-z)); }
+
+function computeMetrics() {
+  let loss = 0, correct = 0;
+  for (const d of data) {
+    const z = w1 * d.x1 + w2 * d.x2 + b;
+    const p = sigmoid(z);
+    const eps = 1e-9;
+    loss += -(d.y * Math.log(p + eps) + (1 - d.y) * Math.log(1 - p + eps));
+    if ((p >= 0.5 ? 1 : 0) === d.y) correct++;
+  }
+  return { loss: loss / data.length, acc: correct / data.length };
+}
+
+// =========== 梯度下降一步 ===========
+function trainStep(lr = 0.05) {
+  let dw1 = 0, dw2 = 0, db = 0;
+  for (const d of data) {
+    const p = sigmoid(w1 * d.x1 + w2 * d.x2 + b);
+    const err = p - d.y;
+    dw1 += err * d.x1;
+    dw2 += err * d.x2;
+    db += err;
+  }
+  const n = data.length;
+  w1 -= lr * dw1 / n;
+  w2 -= lr * dw2 / n;
+  b -= lr * db / n;
+  iterations++;
+}
+
+// =========== 绘图 ===========
+const canvas = document.getElementById('plotCanvas');
+const ctx = canvas.getContext('2d');
+const W = canvas.width, H = canvas.height;
+const padding = 50;
+const xMin = 0, xMax = 12, yMin = 0, yMax = 12;
+
+function toPixel(x, y) {
+  const px = padding + (x - xMin) / (xMax - xMin) * (W - 2 * padding);
+  const py = H - padding - (y - yMin) / (yMax - yMin) * (H - 2 * padding);
+  return [px, py];
+}
+
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+
+  // 背景概率梯度
+  const cellSize = 10;
+  for (let i = 0; i < W; i += cellSize) {
+    for (let j = 0; j < H; j += cellSize) {
+      const xVal = xMin + (i - padding) / (W - 2 * padding) * (xMax - xMin);
+      const yVal = yMin + (H - padding - j) / (H - 2 * padding) * (yMax - yMin);
+      const p = sigmoid(w1 * xVal + w2 * yVal + b);
+      const alpha = Math.abs(p - 0.5) * 0.6;
+      ctx.fillStyle = p > 0.5
+        ? `rgba(39,174,96,${alpha})`
+        : `rgba(231,76,60,${alpha})`;
+      ctx.fillRect(i, j, cellSize, cellSize);
+    }
+  }
+
+  // 坐标轴
+  ctx.strokeStyle = '#bdc3c7';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(padding, padding); ctx.lineTo(padding, H - padding);
+  ctx.lineTo(W - padding, H - padding);
+  ctx.stroke();
+
+  // 刻度
+  ctx.fillStyle = '#7f8c8d'; ctx.font = '12px sans-serif';
+  for (let v = 0; v <= 12; v += 2) {
+    const [px, py] = toPixel(v, 0);
+    ctx.fillText(v, px - 5, H - padding + 16);
+    const [px2, py2] = toPixel(0, v);
+    ctx.fillText(v, padding - 22, py2 + 4);
+  }
+  ctx.fillStyle = '#2c3e50'; ctx.font = 'bold 13px sans-serif';
+  ctx.fillText('学习时长 (小时)', W / 2 - 50, H - 15);
+  ctx.save();
+  ctx.translate(15, H / 2 + 40);
+  ctx.rotate(-Math.PI / 2);
+  ctx.fillText('睡眠时长 (小时)', 0, 0);
+  ctx.restore();
+
+  // 决策边界 w1*x + w2*y + b = 0
+  ctx.strokeStyle = '#3498db';
+  ctx.lineWidth = 3;
+  ctx.setLineDash([8, 4]);
+  ctx.beginPath();
+  if (Math.abs(w2) > 1e-6) {
+    const y1 = -(w1 * xMin + b) / w2;
+    const y2 = -(w1 * xMax + b) / w2;
+    const [px1, py1] = toPixel(xMin, y1);
+    const [px2, py2] = toPixel(xMax, y2);
+    ctx.moveTo(px1, py1); ctx.lineTo(px2, py2);
+  } else if (Math.abs(w1) > 1e-6) {
+    const x = -b / w1;
+    const [px1, py1] = toPixel(x, yMin);
+    const [px2, py2] = toPixel(x, yMax);
+    ctx.moveTo(px1, py1); ctx.lineTo(px2, py2);
+  }
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // 数据点
+  for (const d of data) {
+    const [px, py] = toPixel(d.x1, d.x2);
+    ctx.beginPath();
+    ctx.arc(px, py, 6, 0, Math.PI * 2);
+    ctx.fillStyle = d.y === 1 ? '#27ae60' : '#e74c3c';
+    ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+
+  // 更新信息面板
+  const m = computeMetrics();
+  document.getElementById('infoPanel').innerHTML =
+    `损失 Loss: <b>${m.loss.toFixed(4)}</b><br>` +
+    `准确率 Accuracy: <b>${(m.acc * 100).toFixed(1)}%</b><br>` +
+    `迭代次数: <b>${iterations}</b>`;
+}
+
+// =========== 训练循环 ===========
+function trainLoop() {
+  if (!training) return;
+  for (let i = 0; i < 5; i++) trainStep(0.05);
+  syncSliders();
+  draw();
+  requestAnimationFrame(trainLoop);
+}
+
+document.getElementById('trainBtn').onclick = () => {
+  if (!training) { training = true; trainLoop(); }
+};
+document.getElementById('stopBtn').onclick = () => { training = false; };
+document.getElementById('resetBtn').onclick = () => {
+  training = false;
+  w1 = 0.5; w2 = 0.3; b = -5; iterations = 0;
+  syncSliders(); draw();
+};
+document.getElementById('newDataBtn').onclick = () => {
+  generateData(); iterations = 0; draw();
+};
+
+// =========== 预测 ===========
+document.getElementById('predBtn').onclick = () => {
+  const x = parseFloat(document.getElementById('predX').value);
+  const y = parseFloat(document.getElementById('predY').value);
+  const p = sigmoid(w1 * x + w2 * y + b);
+  const result = document.getElementById('predResult');
+  if (p >= 0.5) {
+    result.innerHTML = `✅ 通过概率 = <b>${(p * 100).toFixed(1)}%</b> — 预测：<b style="color:#27ae60">通过！</b>`;
+  } else {
+    result.innerHTML = `❌ 通过概率 = <b>${(p * 100).toFixed(1)}%</b> — 预测：<b style="color:#e74c3c">未通过</b>`;
+  }
+};
+
+// 初始绘制
+syncSliders();
+draw();
+</script>
+</body>
+</html>
